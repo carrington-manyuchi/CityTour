@@ -15,34 +15,41 @@ class PlacesViewModel: NSObject, ObservableObject {
     
     override init() {
         super.init()
-        locationManager.requestWhenInUseAuthorization()
         locationManager.delegate = self
+        locationManager.requestWhenInUseAuthorization()
     }
     
-    func fetchPlaces() {
-        
+    func fetchPlaces(location: CLLocation) async {
+        print("DEBUG: latitude: \(location.coordinate.latitude), longitude: \(location.coordinate.longitude)")
+        await apiClient.getPlaces(forKeyword: "Coffee", location: location)
     }
 }
 
-
 extension PlacesViewModel: CLLocationManagerDelegate {
     
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
-        
-    }
-    
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        switch manager.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways:
-            self.locationManager.requestLocation()
-            print("Authorized to use location when in use.")
-        default:
-            print("Authorization not granted.")
-            break
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in
+            print("Location error:", error)
         }
     }
     
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let location = locations.first
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in
+            switch manager.authorizationStatus {
+            case .authorizedWhenInUse, .authorizedAlways:
+                self.locationManager.requestLocation()
+                print("Authorized to use location.")
+            default:
+                print("Authorization not granted.")
+            }
+        }
+    }
+    
+    nonisolated func locationManager(didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.first else { return }
+        
+        Task { @MainActor in
+            await fetchPlaces(location: location)
+        }
     }
 }
